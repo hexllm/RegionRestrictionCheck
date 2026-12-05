@@ -19,6 +19,13 @@ const HBO_HEADERS = {
   'x-disco-params': 'realm=bolt,bid=beam,features=ar',
 };
 
+const DISNEY_TOKEN = 'ZGlzbmV5JmJyb3dzZXImMS4wLjA.Cu56AgSfBTDag5NiRA81oLHkDZfu5L3CKadnefEAY84';
+const DISNEY_COOKIE = 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&latitude=0&longitude=0&platform=browser&subject_token=DISNEYASSERTION&subject_token_type=urn%3Abamtech%3Aparams%3Aoauth%3Atoken-type%3Adevice';
+const DISNEY_GRAPH = '{"query":"mutation refreshToken($input: RefreshTokenInput!) { refreshToken(refreshToken: $input) { activeSession { sessionId } } }","variables":{"input":{"refreshToken":"ILOVEDISNEY"}}}';
+
+const PRIME_API = 'https://ab9f7h23rcdn.eu.api.amazonvideo.com/cdp/appleedge/getDataByTransform/v1/apple/detail/vod/v1.kt?itemId=amzn1.dv.gti.e6b39984-2bb6-f7d0-33e4-08ec574947f0&deviceId=6F97F9CCFA2243F1A3C44BD3C7F7908E&deviceTypeId=A3JTVZS31ZJ340&density=2x&firmware=10.6800.16104.3&format=json&enabledFeatures=denarius.location.gen4.daric.siglos.siglosPartnerBilling.contentDescriptors.contentDescriptorsV2.productPlacement.zeno.seriesSearch.tapsV2.dateTimeLocalization.multiSourcedEvents.mseEventLevelOffers.liveWatchModal.lbv.daapi.maturityRatingDecoration.seasonTrailer.cleanSlate.xbdModalV2.xbdModalVdp.playbackPinV2.exploreTab.reactions.progBadging.atfEpTimeVis.prereleaseCx.vppaConsent.episodicRelease.movieVam.movieVamCatalog&journeyIngressContext=8%7CEgRzdm9k&osLocale=zh_Hans_CN&timeZoneId=Asia%2FShanghai&uxLocale=zh_CN';
+
+
 function getArg(name, fallback) {
   let raw = '';
   try {
@@ -210,6 +217,93 @@ async function testTikTok() {
   return 'TikTok: 已解锁 ' + region;
 }
 
+async function testDisneyPlus() {
+  const deviceResult = await httpPost('https://disney.api.edge.bamgrid.com/devices', {
+    headers: {
+      Authorization: 'Bearer ' + DISNEY_TOKEN,
+      'Content-Type': 'application/json; charset=UTF-8',
+      'Accept-Language': 'en',
+      'User-Agent': UA,
+    },
+    body: JSON.stringify({
+      deviceFamily: 'browser',
+      applicationRuntime: 'chrome',
+      deviceProfile: 'windows',
+      attributes: {},
+    }),
+  });
+  if (deviceResult.error || !deviceResult.response) return 'Disney+: 检测失败';
+  if (deviceResult.response.status === 403) return 'Disney+: 不可用 (IP被禁)';
+
+  const deviceJson = parseJson(deviceResult.data);
+  const assertion = deviceJson && deviceJson.assertion;
+  if (!assertion) return 'Disney+: 检测失败';
+
+  const tokenResult = await httpPost('https://disney.api.edge.bamgrid.com/token', {
+    headers: {
+      Authorization: 'Bearer ' + DISNEY_TOKEN,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'User-Agent': UA,
+    },
+    body: DISNEY_COOKIE.replace('DISNEYASSERTION', assertion),
+  });
+  if (tokenResult.error || !tokenResult.response) return 'Disney+: 检测失败';
+
+  const tokenText = tokenResult.data || '';
+  if (/forbidden-location/i.test(tokenText) || tokenResult.response.status === 403 || /403 ERROR/i.test(tokenText)) {
+    return 'Disney+: 不可用 (IP被禁)';
+  }
+
+  const tokenJson = parseJson(tokenText);
+  const refreshToken = tokenJson && tokenJson.refresh_token;
+  if (!refreshToken) return 'Disney+: 检测失败';
+
+  const graphResult = await httpPost('https://disney.api.edge.bamgrid.com/graph/v1/device/graphql', {
+    headers: {
+      Authorization: DISNEY_TOKEN,
+      'Content-Type': 'application/json',
+      'User-Agent': UA,
+    },
+    body: DISNEY_GRAPH.replace('ILOVEDISNEY', refreshToken),
+  });
+  const graphText = graphResult.data || '';
+
+  const regionMatch = graphText.match(/"countryCode"\s*:\s*"([A-Za-z]{2})"/);
+  const region = regionMatch ? regionMatch[1].toUpperCase() : '';
+  if (!region) return 'Disney+: 未解锁';
+
+  const supportedMatch = graphText.match(/"inSupportedLocation"\s*:\s*(true|false)/);
+  const supported = supportedMatch ? supportedMatch[1] === 'true' : null;
+
+  if (region === 'JP') return 'Disney+: 已解锁 JP';
+  if (supported === false) return 'Disney+: 即将上线 ' + region;
+  if (supported === true) return 'Disney+: 已解锁 ' + region;
+  return 'Disney+: 检测失败';
+}
+
+async function testPrimeVideo() {
+  const pageResult = await httpGet('https://www.primevideo.com');
+  if (pageResult.error || !pageResult.response) return 'Prime Video: 检测失败';
+
+  const regionMatch = pageResult.data.match(/"currentTerritory"\s*:\s*"([A-Za-z]{2})"/);
+  if (!regionMatch) return 'Prime Video: 不支持';
+  const region = regionMatch[1].toUpperCase();
+
+  const apiResult = await httpGet(PRIME_API, {
+    headers: {
+      'User-Agent': 'PrimeVideo/10.68 (iPad; iOS 18.3.2; Scale/2.00)',
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+    },
+  });
+  const apiText = apiResult.data || '';
+  const vpnDetected = /您的设备使用了 VPN 或代理服务连接互联网|VPN or proxy/i.test(apiText);
+
+  return vpnDetected
+    ? 'Prime Video: VPN拦截 ' + region
+    : 'Prime Video: 已解锁 ' + region;
+}
+
+
 async function testHBOMax() {
   const tokenResult = await httpGet(
     'https://default.any-any.prd.api.hbomax.com/token?realm=bolt&deviceId=' + HBO_DEV,
@@ -347,6 +441,8 @@ async function testHBOMax() {
     testNetflix(),
     testHBOMax(),
     testTikTok(),
+    testDisneyPlus(),
+    testPrimeVideo(),
   ]);
   $done({
     title: '流媒体解锁',
