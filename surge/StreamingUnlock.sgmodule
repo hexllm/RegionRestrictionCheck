@@ -1,11 +1,11 @@
-#!name=流媒体解锁 6 项
-#!desc=YouTube Premium / Netflix / HBO Max / TikTok / Disney+ / Prime Video 解锁与落地区检测
+#!name=流媒体 & AI 解锁 9 项
+#!desc=YouTube Premium / Netflix / HBO Max / TikTok / Disney+ / Prime Video / ChatGPT / Claude / Gemini 解锁与落地区检测
 #!category=hexllm
 #!arguments=POLICY:current
 #!arguments-desc=POLICY：要测试的策略组或节点名（必须与 Surge 中完全一致）；保持 current 则跟随当前分流规则。
 
 [Panel]
-StreamingUnlock = script-name=StreamingUnlock, title="流媒体解锁 6 项", content="点开面板后下拉刷新"
+StreamingUnlock = script-name=StreamingUnlock, title="流媒体 & AI 解锁 9 项", content="点开面板后下拉刷新"
 
 [Script]
-StreamingUnlock = type=generic, timeout=120, script-path=https://raw.githubusercontent.com/hexllm/RegionRestrictionCheck/main/surge/media-check.js?v=6, argument=policy={{{POLICY}}}
+StreamingUnlock = type=generic, timeout=120, script-path=https://raw.githubusercontent.com/hexllm/RegionRestrictionCheck/main/surge/media-check.js?v=7, argument=policy={{{POLICY}}}

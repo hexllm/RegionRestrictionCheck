@@ -303,6 +303,77 @@ async function testPrimeVideo() {
     : 'Prime Video: 已解锁 ' + region;
 }
 
+async function testChatGPT() {
+  const results = await Promise.all([
+    httpGet('https://chatgpt.com/api/auth/session'),
+    httpGet('https://ios.chat.openai.com'),
+    httpGet('https://chatgpt.com/cdn-cgi/trace'),
+  ]);
+  const session = results[0];
+  const ios = results[1];
+  const trace = results[2];
+
+  if (session.error || !session.response) return 'ChatGPT: 检测失败';
+
+  const status = Number(session.response.status);
+  const body = session.data || '';
+  const iosBody = ios.data || '';
+  const iosJson = parseJson(iosBody);
+  const cfDetails = iosJson && iosJson.cf_details ? iosJson.cf_details : '';
+  const locMatch = (trace.data || '').match(/^loc=([A-Z]{2})$/m);
+  const region = locMatch ? locMatch[1] : '';
+
+  if (status === 200 && parseJson(body) !== null) {
+    if (cfDetails.indexOf('(1)') !== -1) return 'ChatGPT: 仅网页 (ISP1)';
+    if (cfDetails.indexOf('(2)') !== -1) return 'ChatGPT: 仅网页 (ISP2)';
+    return 'ChatGPT: 可用' + (region ? ' ' + region : '');
+  }
+  if (iosBody.indexOf('blocked_why_headline') !== -1) return 'ChatGPT: 封锁';
+  if (iosBody.indexOf('unsupported_country_region_territory') !== -1 ||
+      body.indexOf('unsupported_country_region_territory') !== -1) {
+    return 'ChatGPT: 不支持地区';
+  }
+  if (cfDetails.indexOf('(1)') !== -1) return 'ChatGPT: 不可用 (ISP1)';
+  if (cfDetails.indexOf('(2)') !== -1) return 'ChatGPT: 不可用 (ISP2)';
+  if (body.indexOf('Just a moment') !== -1 || body.indexOf('challenge-platform') !== -1) {
+    return 'ChatGPT: CF验证';
+  }
+  if (status && status !== 200) return 'ChatGPT: HTTP ' + status;
+  return 'ChatGPT: 检测失败';
+}
+
+async function testClaude() {
+  const page = await fetchFinalUrl('https://claude.ai/');
+  if (!page) return 'Claude: 检测失败';
+  if (page.url.toLowerCase().indexOf('unavailable') !== -1) return 'Claude: 不可用';
+  if (page.status === 200 || page.status === 403) return 'Claude: 可用';
+  return 'Claude: HTTP ' + page.status;
+}
+
+async function testGemini() {
+  const result = await httpPost('https://gemini.google.com/_/BardChatUi/data/batchexecute', {
+    headers: Object.assign({}, BASE_HEADERS, {
+      'accept-language': 'en-US',
+      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+    }),
+    body: 'f.req=[[["K4WWud","[[0],[\\"en-US\\"]]",null,"generic"]]]',
+  });
+  if (result.error || !result.response) return 'Gemini: 检测失败';
+
+  const body = result.data || '';
+  const line = body.split('\n').filter(function (item) {
+    return item.indexOf('K4WWud') !== -1;
+  })[0] || body;
+  const match = line.match(/\[\[\\"([^"\\]+)\\",\\"SWML/);
+
+  if (match) return 'Gemini: 落地 ' + match[1];
+  if (/unsupported|not available in your country|not available in your region/i.test(body)) {
+    return 'Gemini: 不可用';
+  }
+  return 'Gemini: 检测失败';
+}
+
+
 
 async function testHBOMax() {
   const tokenResult = await httpGet(
@@ -324,6 +395,7 @@ async function testHBOMax() {
   const bootJson = parseJson(bootResult.data);
   const routing = bootJson && bootJson.routing;
   if (!routing || !routing.domain || !routing.tenant || !routing.env || !routing.homeMarket) {
+    if (bootResult.response && Number(bootResult.response.status) === 429) return 'HBO Max: 限流 429';
     return 'HBO Max: 检测失败';
   }
 
@@ -443,9 +515,12 @@ async function testHBOMax() {
     testTikTok(),
     testDisneyPlus(),
     testPrimeVideo(),
+    testChatGPT(),
+    testClaude(),
+    testGemini(),
   ]);
   $done({
-    title: '流媒体解锁',
+    title: '解锁检测',
     content: '出口: ' + (POLICY_NAME || '当前规则出口') + '\n' + results.join('\n'),
     icon: 'play.tv.fill',
     'icon-color': '#FF2D55',
