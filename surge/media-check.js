@@ -1,7 +1,7 @@
 /*
  * Surge 流媒体解锁检测面板
- * 服务：YouTube Premium / Netflix / HBO Max / TikTok
- * 检测逻辑参考 lmc999/RegionRestrictionCheck，改写为 Surge 脚本。
+ * 服务：YouTube Premium / Netflix / HBO Max / TikTok / Disney+ / Prime Video / ChatGPT / Claude / Gemini
+ * 检测逻辑参考本仓库 check.sh，改写为 Surge 脚本。
  */
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
